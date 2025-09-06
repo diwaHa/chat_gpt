@@ -1,0 +1,49 @@
+from openai import AzureOpenAI
+import streamlit as st
+import os
+from dotenv import load_dotenv
+
+st.title("Azure ChatGPT Demo")
+
+load_dotenv()
+
+client = AzureOpenAI(
+    azure_endpoint=os.getenv("ENDPOINT_URL"),
+    api_key=os.getenv("AZURE_OPENAI_KEY"),
+    api_version="2024-05-01-preview"
+)
+
+DEPLOYMENT_NAME = os.getenv("DEPLOYMENT_NAME")
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+if prompt := st.chat_input("Ask something"):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    with st.chat_message("assistant"):
+        message_placeholder = st.empty()
+        full_response = ""
+
+        try:
+            for response in client.chat.completions.create(
+                model=DEPLOYMENT_NAME,
+                messages=st.session_state.messages,
+                stream=True,
+            ):
+                if response.choices:
+                    delta = response.choices[0].delta
+                    if delta and delta.content:
+                     full_response += delta.content
+                     message_placeholder.markdown(full_response + "▌")
+            message_placeholder.markdown(full_response)
+        except Exception as e:
+            st.error(f"Error: {e}")
+
+    st.session_state.messages.append({"role": "assistant", "content": full_response})
